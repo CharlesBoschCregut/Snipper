@@ -64,27 +64,85 @@ class SnippetApp:
                   command=self.add_snippet).pack(fill="x", padx=5, pady=10)
 
     # -------------------------
-    # Proper Dialog (FIXED)
+    # Smart Window Positioning (Main Window)
+    # -------------------------
+
+    def show_window(self):
+        self.root.update_idletasks()
+
+        mouse_x = self.root.winfo_pointerx()
+        mouse_y = self.root.winfo_pointery()
+
+        window_width = self.root.winfo_width()
+        window_height = self.root.winfo_height()
+
+        screen_width = self.root.winfo_screenwidth()
+        screen_height = self.root.winfo_screenheight()
+
+        x = mouse_x + 10
+        y = mouse_y + 10
+
+        if x + window_width > screen_width:
+            x = screen_width - window_width
+        if y + window_height > screen_height:
+            y = screen_height - window_height
+
+        x = max(0, x)
+        y = max(0, y)
+
+        self.root.geometry(f"{window_width}x{window_height}+{x}+{y}")
+
+        self.root.deiconify()
+        self.root.lift()
+        self.root.attributes("-topmost", True)
+        self.root.after(100, lambda: self.root.attributes("-topmost", False))
+
+    def hide_window(self):
+        self.root.withdraw()
+
+    # -------------------------
+    # Dialog Centering Logic
+    # -------------------------
+
+    def center_dialog_on_parent(self, dialog, width, height):
+        self.root.update_idletasks()
+
+        parent_x = self.root.winfo_x()
+        parent_y = self.root.winfo_y()
+        parent_width = self.root.winfo_width()
+        parent_height = self.root.winfo_height()
+
+        x = parent_x + (parent_width // 2) - (width // 2)
+        y = parent_y + (parent_height // 2) - (height // 2)
+
+        dialog.geometry(f"{width}x{height}+{x}+{y}")
+
+    # -------------------------
+    # Snippet Dialog
     # -------------------------
 
     def snippet_dialog(self, title, label_value="", text_value=""):
         dialog = tk.Toplevel(self.root)
         dialog.title(title)
-        dialog.geometry("600x450")
-        dialog.minsize(500, 350)
+
+        width = 600
+        height = 450
+
         dialog.transient(self.root)
         dialog.grab_set()
+        dialog.minsize(500, 350)
+
+        self.center_dialog_on_parent(dialog, width, height)
 
         dialog.columnconfigure(0, weight=1)
         dialog.rowconfigure(2, weight=1)
 
-        # Label field
         tk.Label(dialog, text="Label:").grid(row=0, column=0, sticky="w", padx=10, pady=(10, 0))
+
         label_entry = tk.Entry(dialog)
         label_entry.grid(row=1, column=0, sticky="ew", padx=10, pady=5)
         label_entry.insert(0, label_value)
 
-        # Text field with scrollbar
         text_frame = tk.Frame(dialog)
         text_frame.grid(row=2, column=0, sticky="nsew", padx=10, pady=5)
 
@@ -100,7 +158,6 @@ class SnippetApp:
         text_box.config(yscrollcommand=scrollbar.set)
         text_box.insert("1.0", text_value)
 
-        # Buttons at bottom (always visible)
         button_frame = tk.Frame(dialog)
         button_frame.grid(row=3, column=0, pady=10)
 
@@ -114,19 +171,15 @@ class SnippetApp:
         def cancel():
             dialog.destroy()
 
-        save_btn = tk.Button(button_frame, text="Save", width=10, command=save)
-        save_btn.pack(side="left", padx=5)
+        tk.Button(button_frame, text="Save", width=10, command=save).pack(side="left", padx=5)
+        tk.Button(button_frame, text="Cancel", width=10, command=cancel).pack(side="left", padx=5)
 
-        cancel_btn = tk.Button(button_frame, text="Cancel", width=10, command=cancel)
-        cancel_btn.pack(side="left", padx=5)
-
-        # Keyboard shortcuts
         dialog.bind("<Control-Return>", lambda e: save())
         dialog.bind("<Escape>", lambda e: cancel())
 
         label_entry.focus()
-
         dialog.wait_window()
+
         return result["label"], result["text"]
 
     # -------------------------
@@ -139,10 +192,8 @@ class SnippetApp:
 
     def add_snippet(self):
         label, text = self.snippet_dialog("New Snippet")
-
         if not label or not text:
             return
-
         self.snippets[label] = text
         self.save_snippets()
         self.build_ui()
@@ -202,13 +253,6 @@ class SnippetApp:
             pystray.MenuItem("Show", lambda: self.show_window()),
             pystray.MenuItem("Quit", lambda: self.quit_app())
         )
-
-    def hide_window(self):
-        self.root.withdraw()
-
-    def show_window(self):
-        self.root.after(0, self.root.deiconify)
-        self.root.after(0, self.root.lift)
 
     def quit_app(self):
         self.icon.stop()
