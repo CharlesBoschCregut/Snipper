@@ -114,8 +114,18 @@ class SnippetApp:
     # Snippet Actions
     # -------------------------
     def copy_snippet(self, text):
+        """
+        Copy the snippet text to clipboard.
+        If Ctrl is held, also simulate paste.
+        """
         pyperclip.copy(text)
+        ctrl_held = keyboard.is_pressed("ctrl")
+
         self.hide_window()
+
+        if ctrl_held:
+            # Wait a short delay (100 ms) to let the previous window regain focus
+            self.root.after(100, lambda: keyboard.send("ctrl+v"))
 
     def add_snippet(self):
         label, text = snippet_dialog(self.root, "New Snippet")
