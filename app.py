@@ -15,10 +15,12 @@ class SnippetApp:
     def __init__(self):
         self.root = tk.Tk()
         self.root.title("Snippets")
-        self.root.geometry("350x450")
+        self.root.geometry("400x500")
         self.root.protocol("WM_DELETE_WINDOW", self.hide_window)
 
         self.snippets = self.load_snippets()
+        self.filtered_snippets = list(self.snippets.items())
+        self.selected_index = 0
 
         self.frame = tk.Frame(self.root)
         self.frame.pack(fill="both", expand=True)
@@ -33,8 +35,9 @@ class SnippetApp:
         )
 
         threading.Thread(target=self.icon.run, daemon=True).start()
+        keyboard.add_hotkey("ctrl+alt+q", self.show_window)
 
-        keyboard.add_hotkey("ctrl+alt+s", self.show_window)
+        self.root.withdraw() #hide window on startup
 
     # -------------------------
     # UI
@@ -44,27 +47,103 @@ class SnippetApp:
         for widget in self.frame.winfo_children():
             widget.destroy()
 
-        for label, text in self.snippets.items():
-            row = tk.Frame(self.frame)
-            row.pack(fill="x", padx=5, pady=5)
+        # Search bar
+        self.search_var = tk.StringVar()
+        self.search_var.trace_add("write", self.update_filter)
 
-            copy_btn = tk.Button(row, text=label,
-                                 command=lambda t=text: self.copy_snippet(t))
-            copy_btn.pack(side="left", fill="x", expand=True)
+        search_entry = tk.Entry(self.frame, textvariable=self.search_var)
+        search_entry.pack(fill="x", padx=5, pady=5)
 
-            edit_btn = tk.Button(row, text="✏", width=3,
-                                 command=lambda l=label: self.edit_snippet(l))
-            edit_btn.pack(side="left", padx=2)
+        search_entry.bind("<Down>", self.move_down)
+        search_entry.bind("<Up>", self.move_up)
+        search_entry.bind("<Return>", self.copy_selected)
+        search_entry.bind("<Escape>", lambda e: self.hide_window())
 
-            delete_btn = tk.Button(row, text="🗑", width=3,
-                                   command=lambda l=label: self.delete_snippet(l))
-            delete_btn.pack(side="left")
+        self.search_entry = search_entry
+
+        # Snippet list frame
+        self.list_frame = tk.Frame(self.frame)
+        self.list_frame.pack(fill="both", expand=True)
 
         tk.Button(self.frame, text="➕ New",
-                  command=self.add_snippet).pack(fill="x", padx=5, pady=10)
+                  command=self.add_snippet).pack(fill="x", padx=5, pady=5)
+
+        self.render_snippets()
 
     # -------------------------
-    # Smart Window Positioning (Main Window)
+    # Rendering
+    # -------------------------
+
+    def render_snippets(self):
+        for widget in self.list_frame.winfo_children():
+            widget.destroy()
+
+        for index, (label, text) in enumerate(self.filtered_snippets):
+            selected = (index == self.selected_index)
+            bg_color = "#d0e0ff" if selected else "SystemButtonFace"
+
+            row = tk.Frame(self.list_frame, bg=bg_color)
+            row.pack(fill="x", padx=5, pady=2)
+
+            copy_btn = tk.Button(
+                row,
+                text=label,
+                anchor="w",
+                bg=bg_color,
+                relief="raised",
+                command=lambda t=text: self.copy_snippet(t)
+            )
+            copy_btn.pack(side="left", fill="x", expand=True)
+            # Keep focus on search entry when clicking
+            copy_btn.bind("<Button-1>", lambda e: self.search_entry.focus_set())
+
+            tk.Button(row, text="✏", width=3,
+                      command=lambda l=label: self.edit_snippet(l)).pack(side="left", padx=2)
+            tk.Button(row, text="🗑", width=3,
+                      command=lambda l=label: self.delete_snippet(l)).pack(side="left")
+
+    # -------------------------
+    # Arrow Key Navigation
+    # -------------------------
+
+    def move_down(self, event=None):
+        if self.filtered_snippets:
+            self.selected_index = min(self.selected_index + 1, len(self.filtered_snippets) - 1)
+            self.render_snippets()
+        return "break"
+
+    def move_up(self, event=None):
+        if self.filtered_snippets:
+            self.selected_index = max(self.selected_index - 1, 0)
+            self.render_snippets()
+        return "break"
+
+    def copy_selected(self, event=None):
+        if self.filtered_snippets:
+            _, text = self.filtered_snippets[self.selected_index]
+            self.copy_snippet(text)
+
+    # -------------------------
+    # Instant Search
+    # -------------------------
+
+    def update_filter(self, *args):
+        query = self.search_var.get().lower()
+
+        if not query:
+            self.filtered_snippets = list(self.snippets.items())
+        else:
+            self.filtered_snippets = [
+                (label, text)
+                for label, text in self.snippets.items()
+                if query in label.lower() or query in text.lower()
+            ]
+
+        self.selected_index = 0
+        self.render_snippets()
+
+    # -------------------------
+    # Smart Window Positioning
     # -------------------------
 
     def show_window(self):
@@ -73,66 +152,56 @@ class SnippetApp:
         mouse_x = self.root.winfo_pointerx()
         mouse_y = self.root.winfo_pointery()
 
-        window_width = self.root.winfo_width()
-        window_height = self.root.winfo_height()
+        w = self.root.winfo_width()
+        h = self.root.winfo_height()
 
-        screen_width = self.root.winfo_screenwidth()
-        screen_height = self.root.winfo_screenheight()
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = self.root.winfo_screenheight()
 
         x = mouse_x + 10
         y = mouse_y + 10
 
-        if x + window_width > screen_width:
-            x = screen_width - window_width
-        if y + window_height > screen_height:
-            y = screen_height - window_height
+        if x + w > screen_w:
+            x = screen_w - w
+        if y + h > screen_h:
+            y = screen_h - h
 
         x = max(0, x)
         y = max(0, y)
 
-        self.root.geometry(f"{window_width}x{window_height}+{x}+{y}")
+        self.root.geometry(f"{w}x{h}+{x}+{y}")
 
         self.root.deiconify()
         self.root.lift()
         self.root.attributes("-topmost", True)
         self.root.after(100, lambda: self.root.attributes("-topmost", False))
 
+        self.search_var.set("")
+        self.selected_index = 0
+        self.search_entry.focus_set()
+
     def hide_window(self):
         self.root.withdraw()
 
     # -------------------------
-    # Dialog Centering Logic
+    # Snippet Dialog (Centered)
     # -------------------------
 
-    def center_dialog_on_parent(self, dialog, width, height):
+    def center_dialog(self, dialog, width, height):
         self.root.update_idletasks()
-
-        parent_x = self.root.winfo_x()
-        parent_y = self.root.winfo_y()
-        parent_width = self.root.winfo_width()
-        parent_height = self.root.winfo_height()
-
-        x = parent_x + (parent_width // 2) - (width // 2)
-        y = parent_y + (parent_height // 2) - (height // 2)
-
+        x = self.root.winfo_x() + (self.root.winfo_width() // 2) - (width // 2)
+        y = self.root.winfo_y() + (self.root.winfo_height() // 2) - (height // 2)
         dialog.geometry(f"{width}x{height}+{x}+{y}")
-
-    # -------------------------
-    # Snippet Dialog
-    # -------------------------
 
     def snippet_dialog(self, title, label_value="", text_value=""):
         dialog = tk.Toplevel(self.root)
         dialog.title(title)
-
-        width = 600
-        height = 450
-
         dialog.transient(self.root)
         dialog.grab_set()
-        dialog.minsize(500, 350)
 
-        self.center_dialog_on_parent(dialog, width, height)
+        width, height = 600, 450
+        dialog.minsize(500, 350)
+        self.center_dialog(dialog, width, height)
 
         dialog.columnconfigure(0, weight=1)
         dialog.rowconfigure(2, weight=1)
@@ -145,7 +214,6 @@ class SnippetApp:
 
         text_frame = tk.Frame(dialog)
         text_frame.grid(row=2, column=0, sticky="nsew", padx=10, pady=5)
-
         text_frame.columnconfigure(0, weight=1)
         text_frame.rowconfigure(0, weight=1)
 
@@ -196,16 +264,11 @@ class SnippetApp:
             return
         self.snippets[label] = text
         self.save_snippets()
-        self.build_ui()
+        self.update_filter()
 
     def edit_snippet(self, label):
         current_text = self.snippets[label]
-
-        new_label, new_text = self.snippet_dialog(
-            "Edit Snippet",
-            label_value=label,
-            text_value=current_text
-        )
+        new_label, new_text = self.snippet_dialog("Edit Snippet", label, current_text)
 
         if not new_label or not new_text:
             return
@@ -215,14 +278,14 @@ class SnippetApp:
 
         self.snippets[new_label] = new_text
         self.save_snippets()
-        self.build_ui()
+        self.update_filter()
 
     def delete_snippet(self, label):
         confirm = messagebox.askyesno("Delete", f"Delete '{label}'?")
         if confirm:
             del self.snippets[label]
             self.save_snippets()
-            self.build_ui()
+            self.update_filter()
 
     # -------------------------
     # Persistence
