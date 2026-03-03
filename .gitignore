@@ -1,2 +1,7 @@
 snippets.json
 *.pyc
+venv/
+_pycache_/
+dist/
+/build
+*.spec
